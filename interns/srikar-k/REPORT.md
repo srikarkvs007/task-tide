@@ -4,14 +4,41 @@
 
 ### My plan
 <!-- How I planned the project with AI before writing code: the breakdown, the order, the structure. -->
+Before writing code, I broke the project into 9 steps with Jarvis: setup, routing and auth, a typed API layer, the Tasks list with URL filters, cursor paging and an Overdue count, the create/edit form with 422 errors, task detail and delete, optimistic status updates, polish, and finally build, deploy and report. When the scope changed, I built only the Tasks slice and left Board, Dashboard and People as bonus.
+
+For structure, all GoREST calls and query hooks live in src/api, the token lives in a Zustand store in src/store, custom hooks live in src/hooks, and each route has its own folder in src/pages. For each step, I explained my plan or filled in a skeleton first, and Jarvis wrote the rest.
 
 ### Step by step
 <!-- Each main step, the prompts I used, what I kept or changed, and why. -->
+1. Setup. Jarvis scaffolded Vite + React + TypeScript with Mantine, the tide theme, Router, TanStack Query and Zustand. I checked that dev, build and lint all ran cleanly.
+2. Routes. I planned /login as public, and /tasks, /tasks/new, /tasks/:id and * inside ProtectedRoute and AppLayout. I used <Navigate replace /> so the protected page never shows before the redirect.
+3. Login and logout. I wrote the auth store with sessionStorage. Logout clears the token and calls queryClient.clear(), so the next user can't see cached data. Login checks the token with GoREST, and 401 and 403 show different messages.
+4. API layer. I asked for one request<T>() helper that adds the Bearer token, plus shared Task, User and Page<T> types. I approved fixing the types after we checked the real GoREST v3 response format.
+5. Tasks list. I wrote the useDebounce cleanup, the useTaskFilters URL logic with a type guard, and the query key with filters and getNextPageParam. Overdue is calculated with useMemo, and I labelled it "overdue in loaded tasks" because only loaded pages are counted.
+6. Form. I planned one controlled form for create and edit, a past-date check that's strict on create, PATCH with only the changed fields, and user_id: null to unassign. I wrote parseValidationErrors without any, so 422 errors appear under the right field.
+7. Detail and delete. Delete goes through a confirm modal. On success I remove the detail cache, invalidate the lists and navigate with replace.
+8. Move to. I explained the optimistic update: cancel queries, snapshot, update, roll back in onError, and refetch in onSettled. The menu is disabled while that row is saving.
+9. Lazy loading. TasksPage stays in the main bundle, and the form, detail and 404 pages are lazy-loaded. Suspense wraps the Outlet so the sidebar stays mounted. I also added SPA fallback files for deploy.
+10. Traps. I found both: T1 was key={index} in TasksPage, and T2 was a missing list invalidation in useUpdateTaskMutation.
 
 ### Hiccups and breakages
 <!-- What broke, how I found it, how I fixed it. -->
+- npm run dev failed with "Found another Vite dev process". An old server was still running, so I stopped it by its PID and started again.
+- The first API types didn't match GoREST v3. After checking the docs, we fixed the ids, the enums, the cursor meta and the 422 format, and made 204 responses skip JSON parsing.
+- The build failed on ApiError because of the erasableSyntaxOnly TypeScript setting. Jarvis rewrote the class fields to fix it.
+- I guessed lastPage.nextCursor, but the real path is lastPage.meta.next_cursor, gated by meta.has_more.
+- My priority type guard missed 'urgent', so it was added to TASK_PRIORITIES.
+- T2: after editing a task, /tasks showed old badges until I refreshed. I traced it to the update mutation never invalidating the lists.
+- T1: rows were keyed by index, so after filtering or a Move to, React could reuse the wrong row's DOM and menu state. Changed to key={task.id}.
 
 ### What I learned
+- Server state belongs in TanStack Query, not useState. The query key must include everything the data depends on, and mutations must update or invalidate every affected query.
+- Filters in the URL survive a refresh and can be shared. replace keeps the Back button useful.
+- Derived values like the Overdue count should be calculated, not stored, so they never go out of sync.
+- Optimistic updates need a snapshot and a rollback. cancelQueries stops old refetches from overwriting them.
+- Semantic HTML matters: a button for actions, a link for navigation, and error messages under each field with aria-invalid.
+- Always check the real API format instead of guessing. Two of my mistakes came from guessing.
+- AI writes fast, but I still have to read every file. Both traps looked fine until I thought about what happens when the list changes.
 
 ## Part 2 — Agent log (written by Jarvis, do not edit)
 
